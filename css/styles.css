@@ -255,3 +255,29 @@ th { color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transfo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Lives */
+.hud .lives { color: var(--bad); letter-spacing: .12em; font-size: 1.05rem; }
+.hud .lives.hit { animation: shake .4s; }
+
+/* Reaction test */
+.react { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; background: var(--rc); color: var(--rf); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; outline-offset: -6px; }
+.react.wait { --rc: #c0392b; --rf: #fff; }
+.react.go { --rc: #1fa75a; --rf: #fff; }
+.react.early { --rc: #d9a021; --rf: #111; }
+.react.done { --rc: var(--card2); --rf: var(--text); cursor: default; }
+.react .r-big { font-size: clamp(2.6rem, 14vw, 5rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.react .r-sub { font-weight: 600; opacity: .85; }
+.react.done .r-big { animation: pop .4s var(--ease); }
+.react .btn.round { position: absolute; right: 22px; bottom: 22px; }
+
+/* Grid memory */
+.gm-grid { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: var(--gap, 8px); width: 100%; max-width: min(460px, 58vh); }
+.gm-cell { aspect-ratio: 1; border: 0; padding: 0; border-radius: 14%; background: var(--card2); cursor: pointer; transition: background-color .18s, transform .18s var(--ease), box-shadow .2s; }
+.gm-cell:disabled { cursor: default; }
+@media (hover: hover) { .gm-cell:not(:disabled):hover { transform: scale(1.05); } }
+.gm-cell:not(:disabled):active { transform: scale(.92); }
+.gm-cell.lit { background: var(--text); transform: scale(1.04); }
+.gm-cell.hit { background: var(--ok); animation: pulse .4s var(--ease); }
+.gm-cell.miss { background: var(--bad); animation: shake .4s; }
+.gm-cell.reveal { box-shadow: inset 0 0 0 4px var(--ok); }

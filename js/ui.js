@@ -8,12 +8,18 @@
     (function frame(now) {
       var p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
       if (p < 1) { el.textContent = (to * e).toFixed(dec); requestAnimationFrame(frame); }
-      else el.textContent = String(+to.toFixed(dec));
+      else el.textContent = to.toFixed(dec);
     })(t0);
+  }
+
+  function fmtScore(game, v) {
+    var n = game.decimals != null ? Number(v).toFixed(game.decimals) : fmt(v);
+    return n + (game.suffix != null ? game.suffix : ' / ' + game.max);
   }
 
   V.ui = {
     countUp: countUp,
+    fmtScore: fmtScore,
     button: function (label, cls, onClick) {
       return h('button', { type: 'button', class: 'btn ' + (cls || ''), text: label, onclick: onClick });
     },
@@ -63,7 +69,8 @@
       stopRun();
       var r = run = { dead: false, cleanups: [] };
       var lv = h('span', { class: 'lv' }), sc = h('span', { class: 'sc', text: 'Score 0' }), tm = h('span', { class: 'tm' });
-      tm.hidden = true;
+      var lives = h('span', { class: 'lives', 'aria-live': 'polite' });
+      tm.hidden = true; lives.hidden = true;
       var barSpan = h('span');
       var prog = h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, barSpan);
       var tSpan = h('span');
@@ -79,7 +86,7 @@
       };
 
       root.replaceChildren(h('section', { class: 'game-wrap fade-in' },
-        h('div', { class: 'hud' }, lv, sc, tm,
+        h('div', { class: 'hud' }, lv, lives, sc, tm,
           V.ui.button('Quit', 'small', function () { if (window.confirm('Quit this game?')) showIntro(); })),
         prog, tbar, stage));
 
@@ -92,7 +99,15 @@
           var p = Math.round(clamp(done / total, 0, 1) * 100);
           barSpan.style.width = p + '%'; prog.setAttribute('aria-valuenow', String(p));
         },
-        setScore: function (v) { sc.textContent = 'Score ' + fmt(v); },
+        setScore: function (v, label) { sc.textContent = 'Score ' + (label != null ? label : fmt(v)); },
+        setLives: function (n, total) {
+          lives.hidden = false;
+          var s = '';
+          for (var i = 0; i < total; i++) s += i < n ? '\u2665' : '\u2661';
+          lives.textContent = s;
+          lives.setAttribute('aria-label', n + ' of ' + total + ' lives left');
+          lives.classList.remove('hit'); void lives.offsetWidth; if (n < total) lives.classList.add('hit');
+        },
         setTimer: function (left, frac) {
           tm.hidden = false; tbar.hidden = false;
           tm.textContent = Math.ceil(left) + 's';
@@ -134,18 +149,19 @@
 
     function showResults(res) {
       stopRun();
-      var rec = V.stats.record(game.id, res.score, game.max);
+      var rec = V.stats.record(game.id, res.score, game.max, !!game.lowerIsBetter);
       var scoreNum = h('span', { text: '0' });
-      V.ui.countUp(scoreNum, res.score, Number.isInteger(res.score) ? 0 : 2);
+      var dec = game.decimals != null ? game.decimals : (Number.isInteger(res.score) ? 0 : 2);
+      V.ui.countUp(scoreNum, res.score, dec);
+      var boxes = res.boxes || [[Math.round(res.accuracy * 100) + '%', 'Accuracy'], [res.completed + '/' + res.total, res.unit || 'Completed']];
       root.replaceChildren(h('section', { class: 'game-wrap fade-in', 'aria-live': 'polite' }, h('div', { class: 'card results' },
         rec.isNew ? h('span', { class: 'new-best', text: 'New personal best' }) : null,
         h('h2', { text: game.name }),
-        h('div', { class: 'score' }, scoreNum, h('small', { text: ' / ' + game.max })),
-        h('p', { class: 'lead', text: resultMessage(res.score / game.max) }),
+        h('div', { class: 'score' }, scoreNum, h('small', { text: game.suffix != null ? game.suffix : ' / ' + game.max })),
+        h('p', { class: 'lead', text: res.message || resultMessage(res.score / game.max) }),
         h('div', { class: 'stat-grid' },
-          V.ui.statBox(Math.round(res.accuracy * 100) + '%', 'Accuracy'),
-          V.ui.statBox(res.completed + '/' + res.total, res.unit || 'Completed'),
-          V.ui.statBox(fmt(rec.best), 'Best')),
+          boxes.map(function (b) { return V.ui.statBox(b[0], b[1]); }),
+          V.ui.statBox(fmtScore(game, rec.best).replace(/ \/ \d+$/, ''), 'Best')),
         res.details || null,
         h('div', { class: 'actions' },
           V.ui.button('Play Again', 'primary', startGame),

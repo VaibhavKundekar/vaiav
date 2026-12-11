@@ -116,7 +116,7 @@
       if (dE <= KNOTS[i][0]) {
         var a = KNOTS[i - 1], b = KNOTS[i];
         var t = (dE - a[0]) / (b[0] - a[0]);
-        return Math.round((a[1] + (b[1] - a[1]) * t) * 10) / 10;
+        return Math.round((a[1] + (b[1] - a[1]) * t) * 10000) / 10000;
       }
     }
     return 0;
@@ -149,13 +149,13 @@
   function writeStats(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   V.stats = {
     read: readStats,
-    record: function (id, score, max) {
+    record: function (id, score, max, lowerBetter) {
       var s = readStats();
       var g = s.games[id] || { played: 0, best: 0, total: 0 };
       var prev = g.played ? g.best : null;
       g.played += 1;
-      g.total = +(g.total + score).toFixed(2);
-      var isNew = prev === null || score > prev;
+      if (!lowerBetter) g.total = +(g.total + score).toFixed(4);
+      var isNew = prev === null || (lowerBetter ? score < prev : score > prev);
       if (isNew) g.best = score;
       s.games[id] = g;
       s.recent.unshift({ game: id, score: score, max: max, date: Date.now() });

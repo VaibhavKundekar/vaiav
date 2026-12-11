@@ -98,7 +98,7 @@
   var hexGame = {
     id: 'hex', name: 'Hexcode Guesser',
     short: 'Memorize a color for 5 seconds, then recreate it.',
-    meta: ['5 rounds', '50 points'], max: 50,
+    meta: ['5 rounds', '50 points'], max: 50, decimals: 4,
     intro: {
       objective: 'See a color for 5 seconds. Then rebuild it from memory.',
       rules: [
@@ -108,7 +108,7 @@
       ],
       scoring: [
         'Scored by Delta E 2000, how different two colors look to the eye.',
-        'ΔE 2 or less = 10 · 5 = 8 · 10 = 6 · 20 = 3 · 40+ = 0. Max 50.'
+        'ΔE 2 or less = 10 · 5 = 8 · 10 = 6 · 20 = 3 · 40+ = 0. Max 50, shown to 4 decimals.'
       ]
     },
     run: function (ctx) { return (async function () {
@@ -116,7 +116,7 @@
       var ROUNDS = 5, SECS = CONFIG.hexObserveSeconds, total = 0, rows = [], sumPts = 0;
       for (var r = 0; r < ROUNDS; r++) {
         ctx.setLevel('Round ' + (r + 1) + ' / ' + ROUNDS, r, ROUNDS);
-        ctx.setScore(total);
+        ctx.setScore(total, total.toFixed(4));
         var tRgb = C.hslToRgb(rand(0, 359), rand(35, 95), rand(25, 75));
         var tHex = C.rgbToHex(tRgb);
 
@@ -135,11 +135,11 @@
         if (ctx.dead) return;
         var dE = C.deltaE2000(C.rgbToLab(tRgb), C.rgbToLab(guess));
         var pts = C.pointsFromDeltaE(dE);
-        total = Math.round((total + pts) * 10) / 10;
+        total = Math.round((total + pts) * 10000) / 10000;
         sumPts += pts;
         var gHex = C.rgbToHex(guess);
         rows.push({ round: r + 1, target: tHex, guess: gHex, dE: dE, pts: pts });
-        ctx.setScore(total);
+        ctx.setScore(total, total.toFixed(4));
 
         var ptsEl = h('b', { text: '0' });
         var next = h('button', { type: 'button', class: 'btn round light', 'aria-label': r === ROUNDS - 1 ? 'See final score' : 'Next round', text: '→' });
@@ -148,7 +148,7 @@
           h('div', { class: 'pane', style: { '--c': gHex, '--fg': fgFor(guess) } }, h('span', { class: 'pane-label', text: 'Yours' }), h('span', { class: 'pane-hex', text: gHex })),
           h('div', { class: 'score-pill' }, ptsEl, h('small', { text: ' / 10' }), h('span', { text: C.ratingFor(pts) })),
           next));
-        V.ui.countUp(ptsEl, pts, 1, 700);
+        V.ui.countUp(ptsEl, pts, 4, 700);
         await ctx.waitClick(next);
         if (ctx.dead) return;
       }
@@ -158,39 +158,41 @@
           return h('tr', null, h('td', { text: String(x.round) }),
             h('td', null, h('span', { class: 'sw', style: { '--c': x.target } }), x.target),
             h('td', null, h('span', { class: 'sw', style: { '--c': x.guess } }), x.guess),
-            h('td', { text: x.dE.toFixed(1) }), h('td', { text: fmt(x.pts) }));
+            h('td', { text: x.dE.toFixed(1) }), h('td', { text: x.pts.toFixed(4) }));
         }))));
       ctx.finish({ score: total, accuracy: sumPts / (ROUNDS * 10), completed: ROUNDS, total: ROUNDS, unit: 'Rounds', details: details });
     })(); }
   };
 
   /* ===================== GAME 2: Color Difference Finder ===================== */
-  function gridForLevel(l) { return l <= 3 ? 2 : l <= 7 ? 3 : l <= 10 ? 4 : l <= 15 ? 5 : l === 16 ? 6 : l === 17 ? 7 : 8; }
+  function gridForLevel(l) { return l <= 3 ? 2 : l <= 7 ? 3 : l <= 10 ? 4 : l <= 15 ? 5 : l === 16 ? 6 : l === 17 ? 7 : 8; } // never above 8x8
 
   var diffGame = {
     id: 'diff', name: 'Color Difference Finder',
-    short: 'Spot the one shape with a slightly different color.',
-    meta: ['20 levels', '2×2 to 8×8'], max: 20,
+    short: 'Spot the odd shade. 3 lives, 20 levels.',
+    meta: ['3 lives', '20 levels', 'up to 8×8'], max: 20,
     intro: {
       objective: 'Tap the shape whose color is slightly different.',
       rules: [
-        '20 levels. The grid grows from 2×2 to 8×8.',
-        'One try per level. The difference gets smaller each time.'
+        'You have 3 lives. A wrong tap costs one life and you retry the level.',
+        '20 levels. The grid grows from 2×2 to at most 8×8.',
+        'The color difference gets smaller every level.'
       ],
-      scoring: ['1 point per correct level. Max 20.']
+      scoring: ['Score = levels cleared. Max 20.']
     },
     run: function (ctx) { return (async function () {
-      var LEVELS = 20, correct = 0, START = 20, END = 1.2;
-      for (var lv = 1; lv <= LEVELS; lv++) {
-        ctx.setLevel('Level ' + lv + ' / ' + LEVELS, lv - 1, LEVELS);
-        ctx.setScore(correct);
-        var n = gridForLevel(lv), count = n * n, odd = rand(0, count - 1);
-        var delta = START * Math.pow(END / START, (lv - 1) / (LEVELS - 1));
+      var LEVELS = 20, LIVES = 3, lives = LIVES, level = 1, cleared = 0, attempts = 0, START = 20, END = 1.2;
+      ctx.setLives(lives, LIVES);
+      while (level <= LEVELS && lives > 0) {
+        ctx.setLevel('Level ' + level + ' / ' + LEVELS, level - 1, LEVELS);
+        ctx.setScore(cleared);
+        var n = gridForLevel(level), count = n * n, odd = rand(0, count - 1);
+        var delta = START * Math.pow(END / START, (level - 1) / (LEVELS - 1));
         var hue = rand(0, 359), sat = rand(45, 85), light = rand(40, 62);
         var oddLight = light + (Math.random() < 0.5 ? -1 : 1) * delta;
         var baseCss = 'hsl(' + hue + ' ' + sat + '% ' + light + '%)';
         var oddCss = 'hsl(' + hue + ' ' + sat + '% ' + oddLight.toFixed(2) + '%)';
-        var shape = CONFIG.shapeForLevel(lv);
+        var shape = CONFIG.shapeForLevel(level);
         var cells = [];
         for (var i = 0; i < count; i++) {
           cells.push(h('button', {
@@ -207,21 +209,24 @@
           cells.forEach(function (c, idx) { c.addEventListener('click', function () { res(idx); }, { once: true }); });
         });
         if (ctx.dead) return;
+        attempts++;
         cells.forEach(function (c) { c.disabled = true; c.classList.add('dim'); });
         cells[odd].classList.remove('dim');
         if (picked === odd) {
-          correct++; cells[odd].classList.add('correct');
+          cleared++; level++; cells[odd].classList.add('correct');
           msg.textContent = 'Correct'; msg.className = 'msg ok';
         } else {
+          lives--; ctx.setLives(lives, LIVES);
           cells[picked].classList.remove('dim'); cells[picked].classList.add('wrong');
           cells[odd].classList.add('reveal');
-          msg.textContent = 'Not quite. This was the odd one.'; msg.className = 'msg bad';
+          msg.textContent = lives > 0 ? 'Not quite. Life lost, try this level again.' : 'Out of lives.';
+          msg.className = 'msg bad';
         }
-        ctx.setScore(correct);
-        await ctx.sleep(picked === odd ? 850 : 1700);
+        ctx.setScore(cleared);
+        await ctx.sleep(picked === odd ? 850 : 1900);
         if (ctx.dead) return;
       }
-      ctx.finish({ score: correct, accuracy: correct / LEVELS, completed: LEVELS, total: LEVELS, unit: 'Levels' });
+      ctx.finish({ score: cleared, accuracy: cleared / attempts, completed: cleared, total: LEVELS, unit: 'Cleared' });
     })(); }
   };
 
@@ -230,33 +235,43 @@
     { name: 'Red', hex: '#ef4444' }, { name: 'Blue', hex: '#3b82f6' }, { name: 'Green', hex: '#22c55e' },
     { name: 'Yellow', hex: '#facc15' }, { name: 'Purple', hex: '#a855f7' }
   ];
-  function orderLevel(l) { return l <= 3 ? { len: 5, secs: 5 } : l <= 6 ? { len: 6, secs: 6 } : { len: 8, secs: 8 }; }
+  var ORDER_START = 4, ORDER_LEVELS = 15;            // level 1 = 4 circles, +1 every level, up to 18
+  function orderSecs(len) { return Math.min(10, len); } // 1 second per circle, capped at 10
+  function pickSequence(len) {                          // same color never twice in a row
+    var seq = [], prev = -1;
+    for (var i = 0; i < len; i++) {
+      var k; do { k = rand(0, PALETTE.length - 1); } while (k === prev);
+      seq.push(PALETTE[k]); prev = k;
+    }
+    return seq;
+  }
 
   var orderGame = {
     id: 'order', name: 'Color Order Remember',
-    short: 'Memorize a row of colored circles, then rebuild the order.',
-    meta: ['10 levels', '5 colors'], max: 10,
+    short: 'Memorize a longer color row every level. 3 lives.',
+    meta: ['3 lives', '15 levels', '5 colors'], max: ORDER_LEVELS,
     intro: {
       objective: 'Memorize the colors and their order, then rebuild it.',
       rules: [
-        '5 fixed colors: red, blue, green, yellow, purple. Colors can repeat.',
-        'Levels 1-3: 5 circles, 5 s. Levels 4-6: 6 circles, 6 s. Levels 7-10: 8 circles, 8 s.',
-        'Tap colors to fill the slots, then submit.'
+        '5 fixed colors: red, blue, green, yellow, purple. The same color never appears twice in a row.',
+        'Level 1 has 4 circles. Every level adds one more, up to 18.',
+        'You see them for 1 second per circle (max 10 seconds).',
+        'You have 3 lives. Any mistake costs a life and you retry the level with a new sequence.'
       ],
-      scoring: ['Partial credit per level (share of correct slots). Max 10.']
+      scoring: ['Score = levels cleared. Max 15.']
     },
     run: function (ctx) { return (async function () {
-      var LEVELS = 10, total = 0, doneLv = 0, correctPos = 0, allPos = 0;
-      for (var lv = 1; lv <= LEVELS; lv++) {
-        var cfg = orderLevel(lv);
-        ctx.setLevel('Level ' + lv + ' / ' + LEVELS, lv - 1, LEVELS);
-        ctx.setScore(total);
-        var seq = [];
-        for (var i = 0; i < cfg.len; i++) seq.push(PALETTE[rand(0, PALETTE.length - 1)]);
+      var LEVELS = ORDER_LEVELS, LIVES = 3, lives = LIVES, level = 1, cleared = 0, attempts = 0;
+      ctx.setLives(lives, LIVES);
+      while (level <= LEVELS && lives > 0) {
+        var len = ORDER_START + level - 1, secs = orderSecs(len);
+        ctx.setLevel('Level ' + level + ' / ' + LEVELS, level - 1, LEVELS);
+        ctx.setScore(cleared);
+        var seq = pickSequence(len);
         ctx.stage.replaceChildren(
-          h('p', { class: 'hint', text: 'Memorize the order' }),
+          h('p', { class: 'hint', text: 'Memorize the order (' + len + ' colors)' }),
           h('div', { class: 'dot-row' }, seq.map(function (c) { return h('div', { class: 'dot', role: 'img', 'aria-label': c.name, style: { '--c': c.hex } }); })));
-        await ctx.countdown(cfg.secs, function (left, frac) { ctx.setTimer(left, frac); });
+        await ctx.countdown(secs, function (left, frac) { ctx.setTimer(left, frac); });
         if (ctx.dead) return;
         ctx.hideTimer();
 
@@ -291,14 +306,17 @@
         await ctx.waitClick(submit);
         if (ctx.dead) return;
 
+        attempts++;
         var hits = 0;
         seq.forEach(function (c, idx) { if (answer[idx] && answer[idx].hex === c.hex) hits++; });
-        total = Math.round((total + hits / seq.length) * 100) / 100;
-        correctPos += hits; allPos += seq.length; if (hits === seq.length) doneLv++;
-        ctx.setScore(total);
-        var next = V.ui.button(lv === LEVELS ? 'Finish' : 'Next level', 'primary');
+        var perfect = hits === seq.length;
+        if (perfect) { cleared++; level++; } else { lives--; ctx.setLives(lives, LIVES); }
+        ctx.setScore(cleared);
+        var over = !perfect && lives === 0, won = perfect && level > LEVELS;
+        var next = V.ui.button(over || won ? 'Finish' : perfect ? 'Next level' : 'Try again', 'primary');
         ctx.stage.replaceChildren(
           h('div', { class: 'big-points', text: hits + ' / ' + seq.length }),
+          h('p', { class: 'msg ' + (perfect ? 'ok' : 'bad'), text: perfect ? 'Perfect' : over ? 'Out of lives' : 'Life lost' }),
           h('div', null, h('p', { class: 'row-label', text: 'Yours' }),
             h('div', { class: 'dot-row' }, seq.map(function (c, idx) {
               var a = answer[idx], ok = a && a.hex === c.hex;
@@ -310,7 +328,7 @@
         await ctx.waitClick(next);
         if (ctx.dead) return;
       }
-      ctx.finish({ score: total, accuracy: correctPos / allPos, completed: doneLv, total: LEVELS, unit: 'Perfect' });
+      ctx.finish({ score: cleared, accuracy: cleared / attempts, completed: cleared, total: LEVELS, unit: 'Cleared' });
     })(); }
   };
 
@@ -499,7 +517,7 @@
     intro: {
       objective: 'Memorize the digits, then type them in order.',
       rules: [
-        'Single digits 0-9. Digits can repeat.',
+        'Single digits 0-9. The same digit never appears twice in a row.',
         'Level 1 has 1 digit, level 10 has 10 digits.',
         '5 seconds to memorize, every level.'
       ],
@@ -511,7 +529,7 @@
         ctx.setLevel('Level ' + lv + ' / ' + LEVELS, lv - 1, LEVELS);
         ctx.setScore(total);
         var seq = [];
-        for (var i = 0; i < lv; i++) seq.push(rand(0, 9));
+        for (var i = 0; i < lv; i++) { var dg; do { dg = rand(0, 9); } while (i > 0 && dg === seq[i - 1]); seq.push(dg); }
         ctx.stage.replaceChildren(
           h('p', { class: 'hint', text: 'Memorize' }),
           h('div', { class: 'digits' }, seq.map(function (d) { return h('div', { class: 'digit', text: String(d) }); })));
@@ -567,6 +585,159 @@
     })(); }
   };
 
-  V.games = [hexGame, diffGame, orderGame, arrangeGame, numberGame];
+  /* ===================== GAME 6: Reaction Test ===================== */
+  function reactLabel(ms) {
+    return ms < 200 ? 'Lightning fast' : ms < 250 ? 'Excellent' : ms < 300 ? 'Good' : ms < 400 ? 'Average' : 'Keep practicing';
+  }
+  var reactGame = {
+    id: 'react', name: 'Reaction Test',
+    short: 'Click the moment the screen turns green.',
+    meta: ['5 rounds', 'Score in ms'], max: 5, lowerIsBetter: true, decimals: 0, suffix: ' ms',
+    intro: {
+      objective: 'Click as fast as you can when the screen changes color.',
+      rules: [
+        'The screen starts red. After a random wait it turns green.',
+        'Click, tap or press Space the instant it turns green.',
+        'Too early? That round does not count and you try it again.',
+        '5 rounds.'
+      ],
+      scoring: ['Score = your average reaction time in milliseconds. Lower is better.']
+    },
+    run: function (ctx) { return (async function () {
+      ctx.stage.classList.add('bleed');
+      var ROUNDS = 5, times = [];
+      function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
+      for (var r = 0; r < ROUNDS; r++) {
+        ctx.setLevel('Round ' + (r + 1) + ' / ' + ROUNDS, r, ROUNDS);
+        var ms = null;
+        while (ms === null) {
+          var big = h('div', { class: 'r-big', text: 'Wait…' });
+          var sub = h('div', { class: 'r-sub', text: 'Click when the screen turns green' });
+          var panel = h('div', { class: 'react wait', role: 'button', tabindex: '0', 'aria-label': 'Wait for green, then click' }, big, sub);
+          ctx.stage.replaceChildren(panel);
+          var outcome = await new Promise(function (res) {
+            var state = 'wait', t0 = 0, off = function () {};
+            var timer = setTimeout(function () {
+              state = 'go'; panel.className = 'react go';
+              big.textContent = 'Click!'; sub.textContent = '';
+              t0 = performance.now();
+            }, rand(1500, 5000));
+            ctx.cleanup(function () { clearTimeout(timer); });
+            function hit() {
+              if (state === 'done') return;
+              var now = performance.now(), was = state;
+              state = 'done'; clearTimeout(timer); off();
+              panel.removeEventListener('pointerdown', onPtr);
+              res(was === 'go' ? { ms: Math.round(now - t0) } : { early: true });
+            }
+            function onPtr(e) { if (e.button > 0) return; e.preventDefault(); hit(); }
+            panel.addEventListener('pointerdown', onPtr);
+            off = ctx.onKey(function (e) { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); hit(); } });
+          });
+          if (ctx.dead) return;
+          if (outcome.early) {
+            var again = h('button', { type: 'button', class: 'btn round light', 'aria-label': 'Try again', text: '↻' });
+            ctx.stage.replaceChildren(h('div', { class: 'react early' },
+              h('div', { class: 'r-big', text: 'Too soon!' }), h('div', { class: 'r-sub', text: 'Wait for green. This round will be repeated.' }), again));
+            await ctx.waitClick(again);
+            if (ctx.dead) return;
+            continue;
+          }
+          ms = outcome.ms;
+        }
+        times.push(ms);
+        var avg = Math.round(sum(times) / times.length);
+        ctx.setScore(avg, avg + ' ms');
+        var next = h('button', { type: 'button', class: 'btn round light', 'aria-label': r === ROUNDS - 1 ? 'See final score' : 'Next round', text: '→' });
+        ctx.stage.replaceChildren(h('div', { class: 'react done' },
+          h('div', { class: 'r-big', text: ms + ' ms' }), h('div', { class: 'r-sub', text: reactLabel(ms) }), next));
+        await ctx.waitClick(next);
+        if (ctx.dead) return;
+      }
+      var finalAvg = Math.round(sum(times) / ROUNDS);
+      var details = h('div', { class: 'details table-wrap' }, h('table', null,
+        h('thead', null, h('tr', null, ['Round', 'Time'].map(function (t) { return h('th', { text: t }); }))),
+        h('tbody', null, times.map(function (t, i) { return h('tr', null, h('td', { text: String(i + 1) }), h('td', { text: t + ' ms' })); }))));
+      ctx.finish({
+        score: finalAvg, accuracy: 1, completed: ROUNDS, total: ROUNDS,
+        boxes: [[Math.min.apply(null, times) + ' ms', 'Fastest'], [Math.max.apply(null, times) + ' ms', 'Slowest']],
+        message: reactLabel(finalAvg) + '. Lower is better.', details: details
+      });
+    })(); }
+  };
+
+  /* ===================== GAME 7: Grid Memory ===================== */
+  function gmConfig(level) {
+    var size = Math.min(7, 3 + Math.floor((level - 1) / 3));
+    return { size: size, tiles: Math.min(level + 2, Math.floor(size * size * 0.6)) };
+  }
+  var gmGame = {
+    id: 'grid', name: 'Grid Memory',
+    short: 'Remember which squares light up. 3 lives.',
+    meta: ['3 lives', '20 levels'], max: 20,
+    intro: {
+      objective: 'Remember which squares light up, then tap them.',
+      rules: [
+        'Some squares flash, then go dark.',
+        'Tap every square that lit up. Order does not matter.',
+        'A wrong tap costs one of your 3 lives and you retry the level.',
+        'Each level adds a square, and the grid grows.'
+      ],
+      scoring: ['Score = highest level cleared. Max 20.']
+    },
+    run: function (ctx) { return (async function () {
+      var LEVELS = 20, LIVES = 3, lives = LIVES, level = 1, cleared = 0, attempts = 0;
+      ctx.setLives(lives, LIVES);
+      while (level <= LEVELS && lives > 0) {
+        var cfg = gmConfig(level), n = cfg.size, count = n * n;
+        ctx.setLevel('Level ' + level + ' / ' + LEVELS, level - 1, LEVELS);
+        ctx.setScore(cleared);
+        var all = []; for (var i = 0; i < count; i++) all.push(i);
+        var targets = shuffle(all).slice(0, cfg.tiles), isTarget = {};
+        targets.forEach(function (t) { isTarget[t] = true; });
+        var cells = all.map(function (idx) { return h('button', { type: 'button', class: 'gm-cell', disabled: true, 'aria-label': 'Square ' + (idx + 1) }); });
+        var msg = h('p', { class: 'hint', text: 'Watch the squares', 'aria-live': 'polite' });
+        ctx.stage.replaceChildren(msg, h('div', { class: 'gm-grid', style: { '--n': n, '--gap': Math.max(4, 12 - n) + 'px' } }, cells));
+        await ctx.sleep(700);
+        if (ctx.dead) return;
+        targets.forEach(function (t) { cells[t].classList.add('lit'); });
+        await ctx.sleep(900 + 120 * cfg.tiles);
+        if (ctx.dead) return;
+        targets.forEach(function (t) { cells[t].classList.remove('lit'); });
+        await ctx.sleep(250);
+        if (ctx.dead) return;
+        msg.textContent = 'Tap the squares you saw';
+        attempts++;
+        var found = 0, failed = false;
+        await new Promise(function (res) {
+          cells.forEach(function (c, idx) {
+            c.disabled = false;
+            c.addEventListener('click', function () {
+              c.disabled = true;
+              if (isTarget[idx]) { c.classList.add('hit'); found++; if (found === cfg.tiles) res(); }
+              else { c.classList.add('miss'); failed = true; res(); }
+            });
+          });
+        });
+        if (ctx.dead) return;
+        cells.forEach(function (c) { c.disabled = true; });
+        if (failed) {
+          lives--; ctx.setLives(lives, LIVES);
+          targets.forEach(function (t) { if (!cells[t].classList.contains('hit')) cells[t].classList.add('reveal'); });
+          msg.textContent = lives > 0 ? 'Wrong square. Life lost, try this level again.' : 'Out of lives.';
+          msg.className = 'msg bad';
+        } else {
+          cleared++; level++;
+          msg.textContent = 'Correct'; msg.className = 'msg ok';
+        }
+        ctx.setScore(cleared);
+        await ctx.sleep(failed ? 1900 : 750);
+        if (ctx.dead) return;
+      }
+      ctx.finish({ score: cleared, accuracy: cleared / attempts, completed: cleared, total: LEVELS, unit: 'Cleared' });
+    })(); }
+  };
+
+  V.games = [hexGame, diffGame, orderGame, arrangeGame, numberGame, reactGame, gmGame];
   V.gameById = function (id) { return V.games.filter(function (g) { return g.id === id; })[0] || null; };
 })();

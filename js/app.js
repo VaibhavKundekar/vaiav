@@ -27,7 +27,7 @@
         h('h1', { class: 'brand', text: 'VAIAV' }),
         h('p', { class: 'tagline', text: 'think | play | repeat' }),
         h('p', { class: 'pillars', text: 'COLOR • MEMORY • LOGIC • CHALLENGE' }),
-        h('p', { class: 'intro', text: 'Five quick games for your eyes and memory. No sign-up. Beat your best.' })),
+        h('p', { class: 'intro', text: 'Seven quick games for your eyes, memory and reflexes. No sign-up. Beat your best.' })),
       h('section', { class: 'cards', 'aria-label': 'Games' }, V.games.map(V.ui.gameCard))));
     document.title = 'VAIAV · think | play | repeat';
   }
@@ -44,14 +44,14 @@
     var best = h('div', { class: 'table-wrap' }, h('table', null, head(['Game', 'Best', 'Played', 'Points']),
       h('tbody', null, V.games.map(function (g) {
         var x = s.games[g.id];
-        return h('tr', null, h('td', { text: g.name }), h('td', { text: x ? fmt(x.best) + ' / ' + g.max : '–' }),
-          h('td', { text: x ? String(x.played) : '0' }), h('td', { text: x ? fmt(x.total) : '0' }));
+        return h('tr', null, h('td', { text: g.name }), h('td', { text: x ? V.ui.fmtScore(g, x.best) : '–' }),
+          h('td', { text: x ? String(x.played) : '0' }), h('td', { text: x && !g.lowerIsBetter ? fmt(x.total) : (x ? '–' : '0') }));
       }))));
 
     var recent = s.recent.length
       ? h('div', { class: 'table-wrap' }, h('table', null, head(['Game', 'Score', 'When']),
           h('tbody', null, s.recent.filter(function (r) { return nameOf[r.game]; }).map(function (r) {
-            return h('tr', null, h('td', { text: nameOf[r.game].name }), h('td', { text: fmt(r.score) + ' / ' + r.max }),
+            return h('tr', null, h('td', { text: nameOf[r.game].name }), h('td', { text: V.ui.fmtScore(nameOf[r.game], r.score) }),
               h('td', { text: new Date(r.date).toLocaleDateString() + ' ' + new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
           }))))
       : h('p', { class: 'muted', text: 'No games yet.' });
