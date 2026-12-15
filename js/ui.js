@@ -149,14 +149,14 @@
 
     function showResults(res) {
       stopRun();
-      var rec = V.stats.record(game.id, res.score, game.max, !!game.lowerIsBetter);
+      var rec = V.stats.record(res.variant ? game.id + ':' + res.variant : game.id, res.score, game.max, !!game.lowerIsBetter);
       var scoreNum = h('span', { text: '0' });
       var dec = game.decimals != null ? game.decimals : (Number.isInteger(res.score) ? 0 : 2);
       V.ui.countUp(scoreNum, res.score, dec);
       var boxes = res.boxes || [[Math.round(res.accuracy * 100) + '%', 'Accuracy'], [res.completed + '/' + res.total, res.unit || 'Completed']];
       root.replaceChildren(h('section', { class: 'game-wrap fade-in', 'aria-live': 'polite' }, h('div', { class: 'card results' },
         rec.isNew ? h('span', { class: 'new-best', text: 'New personal best' }) : null,
-        h('h2', { text: game.name }),
+        h('h2', { text: res.title || game.name }),
         h('div', { class: 'score' }, scoreNum, h('small', { text: game.suffix != null ? game.suffix : ' / ' + game.max })),
         h('p', { class: 'lead', text: res.message || resultMessage(res.score / game.max) }),
         h('div', { class: 'stat-grid' },

@@ -738,6 +738,109 @@
     })(); }
   };
 
-  V.games = [hexGame, diffGame, orderGame, arrangeGame, numberGame, reactGame, gmGame];
+  /* ===================== GAME 8: Circle Rush ===================== */
+  var RUSH = {
+    easy:   { label: 'Easy',   speed: 140, size: 64, note: 'Slow circles' },
+    medium: { label: 'Medium', speed: 300, size: 56, note: 'Fast circles' },
+    hard:   { label: 'Hard',   speed: 520, size: 48, note: 'Very fast circles' }
+  };
+  var rushGame = {
+    id: 'rush', name: 'Circle Rush',
+    short: 'Click moving circles for 30 seconds. Pick your speed.',
+    meta: ['30 seconds', '3 speeds'], decimals: 0, suffix: ' circles', variants: ['easy', 'medium', 'hard'],
+    intro: {
+      objective: 'Click as many moving circles as you can in 30 seconds.',
+      rules: [
+        'Pick a speed: Easy, Medium or Hard. Only the circle speed changes.',
+        'One circle at a time bounces around the play area. Click it and the next one appears.',
+        'Every speed lasts exactly 30 seconds.'
+      ],
+      scoring: ['Score = circles clicked. Each speed keeps its own best score.']
+    },
+    run: function (ctx) { return (async function () {
+      var DURATION = 30;
+      var choices = Object.keys(RUSH).map(function (k) {
+        return h('button', { type: 'button', class: 'choice-btn', dataset: { k: k } },
+          h('b', { text: RUSH[k].label }), h('span', { text: RUSH[k].note }));
+      });
+      ctx.setLevel('Choose speed', 0, 1);
+      ctx.setScore(0);
+      ctx.stage.replaceChildren(h('p', { class: 'hint', text: 'Choose a speed' }), h('div', { class: 'choice' }, choices));
+      var key = await new Promise(function (res) {
+        choices.forEach(function (b) { b.addEventListener('click', function () { res(b.dataset.k); }, { once: true }); });
+      });
+      if (ctx.dead) return;
+      var cfg = RUSH[key];
+
+      var ready = h('div', { class: 'tr-ready', text: '3' });
+      var arena = h('div', { class: 'tr-arena', 'aria-label': 'Play area' }, ready);
+      ctx.stage.replaceChildren(h('p', { class: 'hint', text: cfg.label + ': click every circle you can' }), arena);
+      ctx.setLevel(cfg.label, 0, DURATION);
+      for (var c = 3; c > 0; c--) { ready.textContent = String(c); await ctx.sleep(700); if (ctx.dead) return; }
+      ready.remove();
+
+      var hits = 0, misses = 0, running = true, raf = 0, last = performance.now();
+      var el = null, x = 0, y = 0, vx = 0, vy = 0, lastHit = null;
+      function place() { el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; }
+      function spawn() {
+        var w = arena.clientWidth, hh = arena.clientHeight, s = cfg.size, nx, ny, tries = 0;
+        do { nx = Math.random() * (w - s); ny = Math.random() * (hh - s); tries++; }
+        while (lastHit && tries < 12 && Math.hypot(nx - lastHit.x, ny - lastHit.y) < 120);
+        x = nx; y = ny;
+        var a = Math.random() * Math.PI * 2;
+        vx = Math.cos(a) * cfg.speed; vy = Math.sin(a) * cfg.speed;
+        el = h('div', { class: 'tr-target', style: { width: s + 'px', height: s + 'px' } }, h('div', { class: 'tr-dot' }));
+        place();
+        el.addEventListener('pointerdown', onHit);
+        arena.appendChild(el);
+      }
+      function onHit(e) {
+        if (e.button > 0 || !running) return;
+        e.preventDefault(); e.stopPropagation();
+        hits++; ctx.setScore(hits);
+        lastHit = { x: x, y: y };
+        var burst = h('div', { class: 'tr-burst', style: { left: x + 'px', top: y + 'px', width: cfg.size + 'px', height: cfg.size + 'px' } });
+        arena.appendChild(burst);
+        setTimeout(function () { burst.remove(); }, 380);
+        el.remove(); spawn();
+      }
+      arena.addEventListener('pointerdown', function (e) {
+        if (!running || e.button > 0) return;
+        misses++; arena.classList.add('miss');
+        setTimeout(function () { arena.classList.remove('miss'); }, 140);
+      });
+      function frame(now) {
+        if (!running) return;
+        var dt = Math.min(0.05, (now - last) / 1000); last = now;
+        var w = arena.clientWidth, hh = arena.clientHeight, s = cfg.size;
+        x += vx * dt; y += vy * dt;
+        if (x < 0) { x = 0; vx = Math.abs(vx); } else if (x > w - s) { x = w - s; vx = -Math.abs(vx); }
+        if (y < 0) { y = 0; vy = Math.abs(vy); } else if (y > hh - s) { y = hh - s; vy = -Math.abs(vy); }
+        place();
+        raf = requestAnimationFrame(frame);
+      }
+      ctx.cleanup(function () { running = false; cancelAnimationFrame(raf); });
+      spawn();
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+      await ctx.countdown(DURATION, function (left) {
+        ctx.setTimer(left, left / DURATION);
+        ctx.setLevel(cfg.label, DURATION - left, DURATION);
+      });
+      running = false; cancelAnimationFrame(raf);
+      if (ctx.dead) return;
+      ctx.hideTimer();
+
+      var total = hits + misses;
+      ctx.finish({
+        score: hits, accuracy: total ? hits / total : 0, completed: hits, total: hits, variant: key,
+        title: 'Circle Rush · ' + cfg.label,
+        boxes: [[(total ? Math.round(hits / total * 100) : 0) + '%', 'Accuracy'], [(hits / DURATION).toFixed(2) + '/s', 'Speed']],
+        message: hits === 0 ? 'No circles this time. Try again.' : hits + ' circles on ' + cfg.label + '. Beat it.'
+      });
+    })(); }
+  };
+
+  V.games = [hexGame, diffGame, orderGame, arrangeGame, numberGame, reactGame, gmGame, rushGame];
   V.gameById = function (id) { return V.games.filter(function (g) { return g.id === id; })[0] || null; };
 })();
